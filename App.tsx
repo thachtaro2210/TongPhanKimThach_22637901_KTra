@@ -1,5 +1,15 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View, FlatList, SafeAreaView } from 'react-native';
+import { 
+  StyleSheet, 
+  Text, 
+  View, 
+  FlatList, 
+  SafeAreaView, 
+  TouchableOpacity,
+  Modal,
+  TextInput,
+  Alert
+} from 'react-native';
 import { useEffect, useState } from 'react';
 import db, { initDatabase } from './db';
 
@@ -14,6 +24,8 @@ interface Todo {
 export default function App() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [newTodoTitle, setNewTodoTitle] = useState('');
   
   // Khởi tạo database
   useEffect(() => {
@@ -30,6 +42,35 @@ export default function App() {
     } catch (error) {
       console.error('Error loading todos:', error);
       setIsLoading(false);
+    }
+  };
+  
+  // Hàm thêm mới todo
+  const addTodo = () => {
+    // Validate: title không rỗng
+    if (!newTodoTitle.trim()) {
+      Alert.alert('Lỗi', 'Vui lòng nhập tiêu đề công việc!');
+      return;
+    }
+    
+    try {
+      const now = Date.now();
+      db.runSync(
+        'INSERT INTO todos (title, done, created_at) VALUES (?, ?, ?)',
+        [newTodoTitle.trim(), 0, now]
+      );
+      
+      // Reset form và đóng modal
+      setNewTodoTitle('');
+      setModalVisible(false);
+      
+      // Refresh list
+      loadTodos();
+      
+      Alert.alert('Thành công', 'Đã thêm công việc mới!');
+    } catch (error) {
+      console.error('Error adding todo:', error);
+      Alert.alert('Lỗi', 'Không thể thêm công việc!');
     }
   };
   
@@ -66,8 +107,16 @@ export default function App() {
     <SafeAreaView style={styles.container}>
       <StatusBar style="auto" />
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Todo Notes</Text>
-        <Text style={styles.headerSubtitle}>{todos.length} công việc</Text>
+        <View>
+          <Text style={styles.headerTitle}>Todo Notes</Text>
+          <Text style={styles.headerSubtitle}>{todos.length} công việc</Text>
+        </View>
+        <TouchableOpacity 
+          style={styles.addButton}
+          onPress={() => setModalVisible(true)}
+        >
+          <Text style={styles.addButtonText}>+</Text>
+        </TouchableOpacity>
       </View>
       
       <FlatList
@@ -77,6 +126,47 @@ export default function App() {
         contentContainerStyle={todos.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={renderEmptyState}
       />
+      
+      {/* Modal thêm mới */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={modalVisible}
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Thêm công việc mới</Text>
+            
+            <TextInput
+              style={styles.input}
+              placeholder="Nhập tiêu đề công việc..."
+              value={newTodoTitle}
+              onChangeText={setNewTodoTitle}
+              autoFocus
+            />
+            
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.button, styles.buttonCancel]}
+                onPress={() => {
+                  setNewTodoTitle('');
+                  setModalVisible(false);
+                }}
+              >
+                <Text style={styles.buttonCancelText}>Hủy</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.button, styles.buttonAdd]}
+                onPress={addTodo}
+              >
+                <Text style={styles.buttonAddText}>Thêm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -92,6 +182,9 @@ const styles = StyleSheet.create({
     paddingTop: 50,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   headerTitle: {
     fontSize: 28,
@@ -153,5 +246,82 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     textAlign: 'center',
+  },
+  addButton: {
+    backgroundColor: '#2196F3',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  addButtonText: {
+    color: '#fff',
+    fontSize: 30,
+    fontWeight: 'bold',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 24,
+    width: '85%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    marginBottom: 20,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  button: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  buttonCancel: {
+    backgroundColor: '#f5f5f5',
+  },
+  buttonCancelText: {
+    color: '#666',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  buttonAdd: {
+    backgroundColor: '#4CAF50',
+  },
+  buttonAddText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
