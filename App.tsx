@@ -4,13 +4,13 @@ import {
   Text, 
   View, 
   FlatList, 
-  SafeAreaView, 
   TouchableOpacity,
   Modal,
   TextInput,
   Alert,
   RefreshControl
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import db, { initDatabase } from './db';
 
