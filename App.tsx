@@ -8,7 +8,8 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Alert
+  Alert,
+  RefreshControl
 } from 'react-native';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import db, { initDatabase } from './db';
@@ -31,6 +32,7 @@ export default function App() {
   const [editTodoTitle, setEditTodoTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   
   // Khởi tạo database
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function App() {
   }, []);
   
   // Hàm load danh sách todos từ SQLite
-  const loadTodos = () => {
+  const loadTodos = useCallback(() => {
     try {
       const allTodos = db.getAllSync<Todo>('SELECT * FROM todos ORDER BY created_at DESC');
       setTodos(allTodos);
@@ -48,7 +50,14 @@ export default function App() {
       console.error('Error loading todos:', error);
       setIsLoading(false);
     }
-  };
+  }, []);
+  
+  // Pull to refresh handler
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    loadTodos();
+    setTimeout(() => setRefreshing(false), 500);
+  }, [loadTodos]);
   
   // Hàm thêm mới todo
   const addTodo = () => {
@@ -350,6 +359,16 @@ export default function App() {
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={filteredTodos.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={renderEmptyState}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={['#2196F3']}
+            tintColor="#2196F3"
+            title="Đang tải..."
+            titleColor="#666"
+          />
+        }
       />
       
       {/* Modal thêm mới */}
