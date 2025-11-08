@@ -10,7 +10,7 @@ import {
   TextInput,
   Alert
 } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import db, { initDatabase } from './db';
 
 // Interface cho Todo
@@ -29,6 +29,7 @@ export default function App() {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [editTodoTitle, setEditTodoTitle] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   
   // Khởi tạo database
   useEffect(() => {
@@ -133,7 +134,7 @@ export default function App() {
   };
   
   // Hàm xóa todo với xác nhận
-  const deleteTodo = (id: number, title: string) => {
+  const deleteTodo = useCallback((id: number, title: string) => {
     Alert.alert(
       'Xác nhận xóa',
       `Bạn có chắc muốn xóa "${title}"?`,
@@ -158,7 +159,18 @@ export default function App() {
         },
       ]
     );
-  };
+  }, []);
+  
+  // Lọc todos theo search query với useMemo
+  const filteredTodos = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return todos;
+    }
+    
+    return todos.filter(todo =>
+      todo.title.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [todos, searchQuery]);
   
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
@@ -221,7 +233,9 @@ export default function App() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>Todo Notes</Text>
-          <Text style={styles.headerSubtitle}>{todos.length} công việc</Text>
+          <Text style={styles.headerSubtitle}>
+            {filteredTodos.length}{searchQuery ? `/${todos.length}` : ''} công việc
+          </Text>
         </View>
         <TouchableOpacity 
           style={styles.addButton}
@@ -231,11 +245,31 @@ export default function App() {
         </TouchableOpacity>
       </View>
       
+      {/* Search Bar */}
+      <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="🔍 Tìm kiếm công việc..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity 
+            style={styles.clearButton}
+            onPress={() => setSearchQuery('')}
+          >
+            <Text style={styles.clearButtonText}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      
       <FlatList
-        data={todos}
+        data={filteredTodos}
         renderItem={renderTodoItem}
         keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={todos.length === 0 ? styles.emptyList : styles.list}
+        contentContainerStyle={filteredTodos.length === 0 ? styles.emptyList : styles.list}
         ListEmptyComponent={renderEmptyState}
       />
       
@@ -334,6 +368,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     padding: 20,
     paddingTop: 50,
+    paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
     flexDirection: 'row',
@@ -349,6 +384,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     marginTop: 4,
+  },
+  searchContainer: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  searchInput: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
+  clearButton: {
+    marginLeft: 8,
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  clearButtonText: {
+    fontSize: 20,
+    color: '#666',
   },
   list: {
     padding: 16,
