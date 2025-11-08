@@ -30,6 +30,7 @@ export default function App() {
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [editTodoTitle, setEditTodoTitle] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [isSyncing, setIsSyncing] = useState(false);
   
   // Khởi tạo database
   useEffect(() => {
@@ -172,6 +173,71 @@ export default function App() {
     );
   }, [todos, searchQuery]);
   
+  // Hàm đồng bộ từ API
+  const syncFromAPI = useCallback(async () => {
+    setIsSyncing(true);
+    
+    try {
+      const response = await fetch('https://jsonplaceholder.typicode.com/todos');
+      
+      if (!response.ok) {
+        throw new Error('Không thể kết nối đến API');
+      }
+      
+      const apiTodos = await response.json();
+      
+      // Lấy danh sách title hiện có để check trùng
+      const existingTodos = db.getAllSync<Todo>('SELECT * FROM todos');
+      const existingTitles = new Set(existingTodos.map(t => t.title.toLowerCase().trim()));
+      
+      let importedCount = 0;
+      const now = Date.now();
+      
+      // Import 10 todos đầu tiên từ API (để không quá nhiều)
+      const todosToImport = apiTodos.slice(0, 10);
+      
+      for (const apiTodo of todosToImport) {
+        const title = apiTodo.title.trim();
+        const titleLower = title.toLowerCase();
+        
+        // Bỏ qua nếu title đã tồn tại
+        if (existingTitles.has(titleLower)) {
+          continue;
+        }
+        
+        // Map completed từ API sang done (true -> 1, false -> 0)
+        const done = apiTodo.completed ? 1 : 0;
+        
+        try {
+          db.runSync(
+            'INSERT INTO todos (title, done, created_at) VALUES (?, ?, ?)',
+            [title, done, now]
+          );
+          importedCount++;
+          existingTitles.add(titleLower); // Thêm vào set để tránh trùng trong batch
+        } catch (error) {
+          console.error('Error inserting todo:', error);
+        }
+      }
+      
+      // Refresh list
+      loadTodos();
+      
+      setIsSyncing(false);
+      Alert.alert(
+        'Đồng bộ thành công',
+        `Đã import ${importedCount} công việc mới từ API!`
+      );
+    } catch (error) {
+      console.error('Error syncing from API:', error);
+      setIsSyncing(false);
+      Alert.alert(
+        'Lỗi đồng bộ',
+        'Không thể kết nối đến API. Vui lòng kiểm tra kết nối mạng và thử lại.'
+      );
+    }
+  }, []);
+  
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
     <TouchableOpacity 
@@ -245,7 +311,7 @@ export default function App() {
         </TouchableOpacity>
       </View>
       
-      {/* Search Bar */}
+      {/* Search Bar & Sync Button */}
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
@@ -263,6 +329,19 @@ export default function App() {
             <Text style={styles.clearButtonText}>✕</Text>
           </TouchableOpacity>
         )}
+      </View>
+      
+      {/* Sync Button */}
+      <View style={styles.syncContainer}>
+        <TouchableOpacity 
+          style={[styles.syncButton, isSyncing && styles.syncButtonDisabled]}
+          onPress={syncFromAPI}
+          disabled={isSyncing}
+        >
+          <Text style={styles.syncButtonText}>
+            {isSyncing ? '⏳ Đang đồng bộ...' : '🔄 Đồng bộ từ API'}
+          </Text>
+        </TouchableOpacity>
       </View>
       
       <FlatList
@@ -411,6 +490,34 @@ const styles = StyleSheet.create({
   clearButtonText: {
     fontSize: 20,
     color: '#666',
+  },
+  syncContainer: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  syncButton: {
+    backgroundColor: '#FF9800',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  syncButtonDisabled: {
+    backgroundColor: '#ccc',
+    opacity: 0.6,
+  },
+  syncButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
   list: {
     padding: 16,
