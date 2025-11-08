@@ -7,102 +7,47 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Alert,
   RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useState, useMemo, useCallback } from 'react';
-import db, { initDatabase } from './db';
-
-// Interface cho Todo
-interface Todo {
-  id: number;
-  title: string;
-  done: number;
-  created_at: number;
-}
+import { useEffect, useState } from 'react';
+import { initDatabase } from './db';
+import { useTodos, Todo } from './useTodos';
 
 export default function App() {
-  const [todos, setTodos] = useState<Todo[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Sử dụng custom hook useTodos
+  const {
+    todos,
+    filteredTodos,
+    isLoading,
+    isSyncing,
+    searchQuery,
+    setSearchQuery,
+    loadTodos,
+    addTodo,
+    toggleTodo,
+    editTodo,
+    deleteTodo,
+    syncFromAPI,
+  } = useTodos();
+
   const [modalVisible, setModalVisible] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState('');
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [editTodoTitle, setEditTodoTitle] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSyncing, setIsSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   
   // Khởi tạo database
   useEffect(() => {
     initDatabase();
-    loadTodos();
-  }, []);
-  
-  // Hàm load danh sách todos từ SQLite
-  const loadTodos = useCallback(() => {
-    try {
-      const allTodos = db.getAllSync<Todo>('SELECT * FROM todos ORDER BY created_at DESC');
-      setTodos(allTodos);
-      setIsLoading(false);
-    } catch (error) {
-      console.error('Error loading todos:', error);
-      setIsLoading(false);
-    }
   }, []);
   
   // Pull to refresh handler
-  const onRefresh = useCallback(async () => {
+  const onRefresh = async () => {
     setRefreshing(true);
     loadTodos();
     setTimeout(() => setRefreshing(false), 500);
-  }, [loadTodos]);
-  
-  // Hàm thêm mới todo
-  const addTodo = () => {
-    // Validate: title không rỗng
-    if (!newTodoTitle.trim()) {
-      Alert.alert('Lỗi', 'Vui lòng nhập tiêu đề công việc!');
-      return;
-    }
-    
-    try {
-      const now = Date.now();
-      db.runSync(
-        'INSERT INTO todos (title, done, created_at) VALUES (?, ?, ?)',
-        [newTodoTitle.trim(), 0, now]
-      );
-      
-      // Reset form và đóng modal
-      setNewTodoTitle('');
-      setModalVisible(false);
-      
-      // Refresh list
-      loadTodos();
-      
-      Alert.alert('Thành công', 'Đã thêm công việc mới!');
-    } catch (error) {
-      console.error('Error adding todo:', error);
-      Alert.alert('Lỗi', 'Không thể thêm công việc!');
-    }
-  };
-  
-  // Hàm toggle trạng thái hoàn thành
-  const toggleTodo = (id: number, currentDone: number) => {
-    try {
-      const newDone = currentDone === 1 ? 0 : 1;
-      db.runSync(
-        'UPDATE todos SET done = ? WHERE id = ?',
-        [newDone, id]
-      );
-      
-      // Refresh list
-      loadTodos();
-    } catch (error) {
-      console.error('Error toggling todo:', error);
-      Alert.alert('Lỗi', 'Không thể cập nhật trạng thái!');
-    }
   };
   
   // Hàm mở modal sửa todo
@@ -112,140 +57,26 @@ export default function App() {
     setEditModalVisible(true);
   };
   
-  // Hàm sửa todo
-  const editTodo = () => {
-    // Validate: title không rỗng
-    if (!editTodoTitle.trim()) {
-      Alert.alert('Lỗi', 'Vui lòng nhập tiêu đề công việc!');
-      return;
-    }
-    
-    if (!editingTodo) return;
-    
-    try {
-      db.runSync(
-        'UPDATE todos SET title = ? WHERE id = ?',
-        [editTodoTitle.trim(), editingTodo.id]
-      );
-      
-      // Reset form và đóng modal
-      setEditTodoTitle('');
-      setEditingTodo(null);
-      setEditModalVisible(false);
-      
-      // Refresh list
-      loadTodos();
-      
-      Alert.alert('Thành công', 'Đã cập nhật công việc!');
-    } catch (error) {
-      console.error('Error editing todo:', error);
-      Alert.alert('Lỗi', 'Không thể cập nhật công việc!');
+  // Hàm xử lý thêm todo từ modal
+  const handleAddTodo = () => {
+    const success = addTodo(newTodoTitle);
+    if (success) {
+      setNewTodoTitle('');
+      setModalVisible(false);
     }
   };
   
-  // Hàm xóa todo với xác nhận
-  const deleteTodo = useCallback((id: number, title: string) => {
-    Alert.alert(
-      'Xác nhận xóa',
-      `Bạn có chắc muốn xóa "${title}"?`,
-      [
-        {
-          text: 'Hủy',
-          style: 'cancel',
-        },
-        {
-          text: 'Xóa',
-          style: 'destructive',
-          onPress: () => {
-            try {
-              db.runSync('DELETE FROM todos WHERE id = ?', [id]);
-              loadTodos();
-              Alert.alert('Thành công', 'Đã xóa công việc!');
-            } catch (error) {
-              console.error('Error deleting todo:', error);
-              Alert.alert('Lỗi', 'Không thể xóa công việc!');
-            }
-          },
-        },
-      ]
-    );
-  }, []);
-  
-  // Lọc todos theo search query với useMemo
-  const filteredTodos = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return todos;
-    }
+  // Hàm xử lý sửa todo từ modal
+  const handleEditTodo = () => {
+    if (!editingTodo) return;
     
-    return todos.filter(todo =>
-      todo.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-  }, [todos, searchQuery]);
-  
-  // Hàm đồng bộ từ API
-  const syncFromAPI = useCallback(async () => {
-    setIsSyncing(true);
-    
-    try {
-      const response = await fetch('https://jsonplaceholder.typicode.com/todos');
-      
-      if (!response.ok) {
-        throw new Error('Không thể kết nối đến API');
-      }
-      
-      const apiTodos = await response.json();
-      
-      // Lấy danh sách title hiện có để check trùng
-      const existingTodos = db.getAllSync<Todo>('SELECT * FROM todos');
-      const existingTitles = new Set(existingTodos.map(t => t.title.toLowerCase().trim()));
-      
-      let importedCount = 0;
-      const now = Date.now();
-      
-      // Import 10 todos đầu tiên từ API (để không quá nhiều)
-      const todosToImport = apiTodos.slice(0, 10);
-      
-      for (const apiTodo of todosToImport) {
-        const title = apiTodo.title.trim();
-        const titleLower = title.toLowerCase();
-        
-        // Bỏ qua nếu title đã tồn tại
-        if (existingTitles.has(titleLower)) {
-          continue;
-        }
-        
-        // Map completed từ API sang done (true -> 1, false -> 0)
-        const done = apiTodo.completed ? 1 : 0;
-        
-        try {
-          db.runSync(
-            'INSERT INTO todos (title, done, created_at) VALUES (?, ?, ?)',
-            [title, done, now]
-          );
-          importedCount++;
-          existingTitles.add(titleLower); // Thêm vào set để tránh trùng trong batch
-        } catch (error) {
-          console.error('Error inserting todo:', error);
-        }
-      }
-      
-      // Refresh list
-      loadTodos();
-      
-      setIsSyncing(false);
-      Alert.alert(
-        'Đồng bộ thành công',
-        `Đã import ${importedCount} công việc mới từ API!`
-      );
-    } catch (error) {
-      console.error('Error syncing from API:', error);
-      setIsSyncing(false);
-      Alert.alert(
-        'Lỗi đồng bộ',
-        'Không thể kết nối đến API. Vui lòng kiểm tra kết nối mạng và thử lại.'
-      );
+    const success = editTodo(editingTodo.id, editTodoTitle);
+    if (success) {
+      setEditTodoTitle('');
+      setEditingTodo(null);
+      setEditModalVisible(false);
     }
-  }, []);
+  };
   
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
@@ -414,7 +245,7 @@ export default function App() {
               
               <TouchableOpacity 
                 style={[styles.button, styles.buttonAdd]}
-                onPress={addTodo}
+                onPress={handleAddTodo}
               >
                 <Text style={styles.buttonAddText}>Thêm</Text>
               </TouchableOpacity>
@@ -456,7 +287,7 @@ export default function App() {
               
               <TouchableOpacity 
                 style={[styles.button, styles.buttonAdd]}
-                onPress={editTodo}
+                onPress={handleEditTodo}
               >
                 <Text style={styles.buttonAddText}>Lưu</Text>
               </TouchableOpacity>
