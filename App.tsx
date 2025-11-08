@@ -74,16 +74,44 @@ export default function App() {
     }
   };
   
+  // Hàm toggle trạng thái hoàn thành
+  const toggleTodo = (id: number, currentDone: number) => {
+    try {
+      const newDone = currentDone === 1 ? 0 : 1;
+      db.runSync(
+        'UPDATE todos SET done = ? WHERE id = ?',
+        [newDone, id]
+      );
+      
+      // Refresh list
+      loadTodos();
+    } catch (error) {
+      console.error('Error toggling todo:', error);
+      Alert.alert('Lỗi', 'Không thể cập nhật trạng thái!');
+    }
+  };
+  
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
-    <View style={styles.todoItem}>
-      <Text style={[styles.todoTitle, item.done ? styles.todoDone : null]}>
-        {item.title}
-      </Text>
-      <Text style={styles.todoStatus}>
-        {item.done ? '✓ Hoàn thành' : '○ Chưa xong'}
-      </Text>
-    </View>
+    <TouchableOpacity 
+      style={styles.todoItem}
+      onPress={() => toggleTodo(item.id, item.done)}
+      activeOpacity={0.7}
+    >
+      <View style={styles.todoContent}>
+        <View style={[styles.checkbox, item.done ? styles.checkboxChecked : null]}>
+          {item.done ? <Text style={styles.checkmark}>✓</Text> : null}
+        </View>
+        <View style={styles.todoTextContainer}>
+          <Text style={[styles.todoTitle, item.done ? styles.todoDone : null]}>
+            {item.title}
+          </Text>
+          <Text style={styles.todoStatus}>
+            {item.done ? 'Hoàn thành' : 'Chưa xong'}
+          </Text>
+        </View>
+      </View>
+    </TouchableOpacity>
   );
   
   // Empty state component
@@ -214,6 +242,32 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+  },
+  todoContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#ddd',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  checkboxChecked: {
+    backgroundColor: '#4CAF50',
+    borderColor: '#4CAF50',
+  },
+  checkmark: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  todoTextContainer: {
+    flex: 1,
   },
   todoTitle: {
     fontSize: 16,
