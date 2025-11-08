@@ -26,6 +26,9 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState('');
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
+  const [editTodoTitle, setEditTodoTitle] = useState('');
   
   // Khởi tạo database
   useEffect(() => {
@@ -91,11 +94,50 @@ export default function App() {
     }
   };
   
+  // Hàm mở modal sửa todo
+  const openEditModal = (todo: Todo) => {
+    setEditingTodo(todo);
+    setEditTodoTitle(todo.title);
+    setEditModalVisible(true);
+  };
+  
+  // Hàm sửa todo
+  const editTodo = () => {
+    // Validate: title không rỗng
+    if (!editTodoTitle.trim()) {
+      Alert.alert('Lỗi', 'Vui lòng nhập tiêu đề công việc!');
+      return;
+    }
+    
+    if (!editingTodo) return;
+    
+    try {
+      db.runSync(
+        'UPDATE todos SET title = ? WHERE id = ?',
+        [editTodoTitle.trim(), editingTodo.id]
+      );
+      
+      // Reset form và đóng modal
+      setEditTodoTitle('');
+      setEditingTodo(null);
+      setEditModalVisible(false);
+      
+      // Refresh list
+      loadTodos();
+      
+      Alert.alert('Thành công', 'Đã cập nhật công việc!');
+    } catch (error) {
+      console.error('Error editing todo:', error);
+      Alert.alert('Lỗi', 'Không thể cập nhật công việc!');
+    }
+  };
+  
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
     <TouchableOpacity 
       style={styles.todoItem}
       onPress={() => toggleTodo(item.id, item.done)}
+      onLongPress={() => openEditModal(item)}
       activeOpacity={0.7}
     >
       <View style={styles.todoContent}>
@@ -110,6 +152,12 @@ export default function App() {
             {item.done ? 'Hoàn thành' : 'Chưa xong'}
           </Text>
         </View>
+        <TouchableOpacity 
+          style={styles.editButton}
+          onPress={() => openEditModal(item)}
+        >
+          <Text style={styles.editButtonText}>✏️</Text>
+        </TouchableOpacity>
       </View>
     </TouchableOpacity>
   );
@@ -195,6 +243,48 @@ export default function App() {
           </View>
         </View>
       </Modal>
+      
+      {/* Modal sửa */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={editModalVisible}
+        onRequestClose={() => setEditModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Sửa công việc</Text>
+            
+            <TextInput
+              style={styles.input}
+              placeholder="Nhập tiêu đề công việc..."
+              value={editTodoTitle}
+              onChangeText={setEditTodoTitle}
+              autoFocus
+            />
+            
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.button, styles.buttonCancel]}
+                onPress={() => {
+                  setEditTodoTitle('');
+                  setEditingTodo(null);
+                  setEditModalVisible(false);
+                }}
+              >
+                <Text style={styles.buttonCancelText}>Hủy</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.button, styles.buttonAdd]}
+                onPress={editTodo}
+              >
+                <Text style={styles.buttonAddText}>Lưu</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -268,6 +358,7 @@ const styles = StyleSheet.create({
   },
   todoTextContainer: {
     flex: 1,
+    marginRight: 8,
   },
   todoTitle: {
     fontSize: 16,
@@ -377,5 +468,13 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  editButton: {
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editButtonText: {
+    fontSize: 20,
   },
 });
