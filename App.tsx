@@ -132,6 +132,34 @@ export default function App() {
     }
   };
   
+  // Hàm xóa todo với xác nhận
+  const deleteTodo = (id: number, title: string) => {
+    Alert.alert(
+      'Xác nhận xóa',
+      `Bạn có chắc muốn xóa "${title}"?`,
+      [
+        {
+          text: 'Hủy',
+          style: 'cancel',
+        },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: () => {
+            try {
+              db.runSync('DELETE FROM todos WHERE id = ?', [id]);
+              loadTodos();
+              Alert.alert('Thành công', 'Đã xóa công việc!');
+            } catch (error) {
+              console.error('Error deleting todo:', error);
+              Alert.alert('Lỗi', 'Không thể xóa công việc!');
+            }
+          },
+        },
+      ]
+    );
+  };
+  
   // Render từng item trong danh sách
   const renderTodoItem = ({ item }: { item: Todo }) => (
     <TouchableOpacity 
@@ -152,12 +180,20 @@ export default function App() {
             {item.done ? 'Hoàn thành' : 'Chưa xong'}
           </Text>
         </View>
-        <TouchableOpacity 
-          style={styles.editButton}
-          onPress={() => openEditModal(item)}
-        >
-          <Text style={styles.editButtonText}>✏️</Text>
-        </TouchableOpacity>
+        <View style={styles.actionButtons}>
+          <TouchableOpacity 
+            style={styles.editButton}
+            onPress={() => openEditModal(item)}
+          >
+            <Text style={styles.editButtonText}>✏️</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.deleteButton}
+            onPress={() => deleteTodo(item.id, item.title)}
+          >
+            <Text style={styles.deleteButtonText}>🗑️</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -469,12 +505,24 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  actionButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   editButton: {
     padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
   editButtonText: {
+    fontSize: 20,
+  },
+  deleteButton: {
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deleteButtonText: {
     fontSize: 20,
   },
 });
